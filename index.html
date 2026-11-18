@@ -19,14 +19,12 @@
     justify-content: center;
     padding: 32px 24px;
     text-align: center;
-    /* scanlines */
     background-image: repeating-linear-gradient(
       0deg, transparent, transparent 2px,
       rgba(0,0,0,.07) 2px, rgba(0,0,0,.07) 4px
     );
   }
 
-  /* Badge (NODE_01, ROOT etc.) */
   .badge {
     font-size: .8rem;
     letter-spacing: 6px;
@@ -37,7 +35,6 @@
     box-shadow: 0 0 14px rgba(0,255,65,.2);
   }
 
-  /* Subtitle label */
   .label {
     font-size: .6rem;
     color: var(--dim);
@@ -46,14 +43,12 @@
     text-transform: uppercase;
   }
 
-  /* Question body */
   .question {
     font-size: 1.08rem;
     line-height: 2;
     max-width: 340px;
   }
 
-  /* Large answer placeholder */
   .big {
     font-size: 2.5rem;
     font-weight: bold;
@@ -62,9 +57,7 @@
     text-shadow: 0 0 14px var(--g);
     letter-spacing: 3px;
   }
-  .big.red { color: #FF3333; text-shadow: 0 0 16px #ff0000; }
 
-  /* Code block */
   code {
     display: block;
     background: #0a1a0d;
@@ -78,10 +71,6 @@
     line-height: 1.6;
   }
 
-  /* Small hint text inside question */
-  .sub { font-size: .65rem; color: var(--dim); display: block; margin: 4px 0; }
-
-  /* Password assembly block */
   .pw {
     display: inline-block;
     font-size: .9rem;
@@ -92,7 +81,7 @@
     margin: 10px 0;
   }
 
-  /* Bottom hint */
+  /* hint — shown only for ROOT */
   .hint {
     margin-top: 30px;
     font-size: .68rem;
@@ -103,18 +92,9 @@
     line-height: 1.7;
   }
 
-  /* Welcome page */
   .welcome { max-width: 300px; }
-  .welcome-title {
-    font-size: 1.6rem;
-    letter-spacing: 5px;
-    margin-bottom: 10px;
-    text-shadow: 0 0 14px var(--g);
-    animation: pulse 2s ease-in-out infinite;
-  }
   .welcome-sub { font-size: .7rem; color: var(--dim); letter-spacing: 2px; line-height: 2.2; }
 
-  /* Error */
   .err { color: #ff2a2a; letter-spacing: 2px; }
 
   @keyframes pulse {
@@ -127,82 +107,66 @@
 <div id="app"></div>
 
 <script>
-// ═══════════════════════════════════════════════
-//  ALL QUEST QUESTIONS
-// ═══════════════════════════════════════════════
 const QUEST = {
   '1': {
-    id: 'NODE_01',
-    label: 'Двійкова \u2192 Десяткова',
+    id: 'NODE_01', label: 'Двійкова \u2192 Десяткова',
     q: `Переведи з <b>двійкової</b> в <b>десяткову</b>:<br><br>
         <span class="big">10110&#x2082; = ?</span>`,
-    hint: 'Відповідь — ціле число. Запиши — це частина майстер-ключа.'
+    hint: ''
   },
   '2': {
-    id: 'NODE_02',
-    label: 'Виконай код',
+    id: 'NODE_02', label: 'Виконай код',
     q: `Що виведе Python-код?<br><br>
         <code>x = 15
 y = 4
 print(x // y + x % y)</code>`,
-    hint: 'Порахуй без інтернету. Запиши результат — це частина ключа.'
+    hint: ''
   },
   '3': {
-    id: 'NODE_03',
-    label: 'Розшифруй Base64',
-    q: `Розшифруй рядок Base64:<br>
-        <span class="sub">Google \u2192 &ldquo;base64 decode online&rdquo;</span><br><br>
+    id: 'NODE_03', label: 'Розшифруй Base64',
+    q: `Розшифруй рядок Base64:<br><br>
         <span class="big" style="font-size:1.8rem;letter-spacing:4px">QURNSU4=</span>`,
-    hint: 'Відповідь — слово ВЕЛИКИМИ літерами. Запиши.'
+    hint: ''
   },
   '4': {
-    id: 'NODE_04',
-    label: 'Мережевий протокол',
+    id: 'NODE_04', label: 'Мережевий протокол',
     q: `&laquo;&nbsp;Я &mdash; протокол,<br>що перетворює<br>
         <b>google.com</b><br>на IP-адресу.<br><br>
-        Як мене звуть?&nbsp;&raquo;<br><br>
-        <span class="sub">Відповідь = 3 великих літери</span>`,
-    hint: 'Запиши абревіатуру — це частина майстер-ключа.'
+        Як мене звуть?&nbsp;&raquo;`,
+    hint: ''
   },
   '5': {
-    id: 'NODE_05',
-    label: 'Колір у HEX',
+    id: 'NODE_05', label: 'Колір у HEX',
     q: `Який колір закодований у HEX?<br><br>
-        <span class="big red">#FF0000</span>`,
-    hint: 'Запиши назву кольору АНГЛІЙСЬКОЮ ВЕЛИКИМИ літерами.'
+        <span class="big">#FF0000</span>`,
+    hint: ''
   },
   '6': {
-    id: 'NODE_06',
-    label: 'Порт HTTP',
+    id: 'NODE_06', label: 'Порт HTTP',
     q: `Яку цифру підставити?<br><br>
         <span class="big" style="font-size:1.6rem">HTTP uses<br>port:&nbsp;<b>???</b></span>`,
-    hint: 'Стандартний порт протоколу HTTP. Запиши число.'
+    hint: ''
   },
   '7': {
-    id: 'NODE_07',
-    label: 'Шифр ROT13',
-    q: `Розшифруй ROT13:<br>
-        <span class="sub">Google \u2192 &ldquo;rot13 decoder&rdquo;</span><br><br>
+    id: 'NODE_07', label: 'Шифр ROT13',
+    q: `Розшифруй ROT13:<br><br>
         <span class="big">URYYB</span>`,
-    hint: 'Запиши слово ВЕЛИКИМИ літерами — це частина ключа.'
+    hint: ''
   },
   '8': {
-    id: 'NODE_08',
-    label: 'HEX \u2192 Десяткова',
+    id: 'NODE_08', label: 'HEX \u2192 Десяткова',
     q: `Переведи шістнадцяткове число<br>в десяткову систему:<br><br>
         <span class="big">FF&#x2081;&#x2086;&nbsp;=&nbsp;?</span>`,
-    hint: 'Відповідь — ціле число. Запиши — це частина ключа.'
+    hint: ''
   },
   '9': {
-    id: 'NODE_09',
-    label: 'Адреса хосту',
+    id: 'NODE_09', label: 'Адреса хосту',
     q: `Як одним словом<br>називається ця IP-адреса?<br><br>
         <span class="big">127.0.0.1</span>`,
-    hint: 'Відповідь ВЕЛИКИМИ літерами, одне слово. Запиши.'
+    hint: ''
   },
   'root': {
-    id: 'ROOT',
-    label: 'Збери пароль!',
+    id: 'ROOT', label: 'Збери пароль!',
     q: `Знайшов усі вузли?<br>Збери МАЙСТЕР-ПАРОЛЬ:<br><br>
         <span class="pw">[NODE01] &ndash; [NODE02] &ndash; [NODE03]<br>
         &ndash; [NODE04] &ndash; [NODE05] &ndash; [NODE06]<br>
@@ -212,13 +176,12 @@ print(x // y + x % y)</code>`,
   }
 };
 
-// ─── Render ──────────────────────────────────────────────────────────────────
+// ─── Render ───────────────────────────────────────────────────────────────────
 const app    = document.getElementById('app');
 const params = new URLSearchParams(window.location.search);
 const n      = params.get('n');
 
 if (!n) {
-  // Welcome / landing page
   app.innerHTML = `
     <div class="welcome">
       <div class="badge">&#x1F512; IT-КВЕСТ</div>
@@ -241,7 +204,7 @@ if (!n) {
       <div class="badge">${icon} ${node.id}</div>
       <div class="label">${node.label}</div>
       <div class="question">${node.q}</div>
-      <div class="hint">${node.hint}</div>`;
+      ${node.hint ? `<div class="hint">${node.hint}</div>` : ''}`;
   }
 }
 </script>
