@@ -5,7 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>IT-Квест</title>
 <style>
-  :root { --g: #00ff41; --dim: #2a6a3a; --bg: #050a07; }
+  :root {
+    --g: #00ff41;
+    --g-border: rgba(0, 255, 65, 0.45);
+    --dim: #3d8c52;
+    --muted: #245732;
+    --amber: #ffcc00;
+    --red: #ff2a2a;
+    --bg: #030805;
+  }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
   body {
@@ -13,198 +22,446 @@
     color: var(--g);
     font-family: 'Courier New', Courier, monospace;
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 32px 24px;
-    text-align: center;
-    background-image: repeating-linear-gradient(
-      0deg, transparent, transparent 2px,
-      rgba(0,0,0,.07) 2px, rgba(0,0,0,.07) 4px
+    padding: 20px 16px;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  /* Subtle cyber grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0, 255, 65, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 255, 65, 0.03) 1px, transparent 1px);
+    background-size: 28px 28px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Scanlines */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0, 0, 0, 0.16) 2px,
+      rgba(0, 0, 0, 0.16) 4px
     );
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  #app {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 400px;
+  }
+
+  .terminal-window {
+    position: relative;
+    width: 100%;
+    background: rgba(4, 12, 7, 0.94);
+    border: 1px solid var(--g-border);
+    box-shadow:
+      0 0 0 1px rgba(0, 255, 65, 0.08),
+      0 0 36px rgba(0, 255, 65, 0.12),
+      inset 0 0 40px rgba(0, 0, 0, 0.65);
+    animation: fadeIn 0.25s ease-out;
+  }
+
+  /* Corner brackets */
+  .corner {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-color: var(--g);
+    border-style: solid;
+    pointer-events: none;
+  }
+  .c-tl { top: -2px; left: -2px; border-width: 2px 0 0 2px; }
+  .c-tr { top: -2px; right: -2px; border-width: 2px 2px 0 0; }
+  .c-bl { bottom: -2px; left: -2px; border-width: 0 0 2px 2px; }
+  .c-br { bottom: -2px; right: -2px; border-width: 0 2px 2px 0; }
+
+  /* Title bar */
+  .win-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid rgba(0, 255, 65, 0.22);
+    background: rgba(0, 255, 65, 0.04);
+    font-size: 0.62rem;
+    letter-spacing: 1px;
+    color: var(--dim);
+    white-space: nowrap;
+  }
+
+  .win-dots {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .win-dots span {
+    width: 7px;
+    height: 7px;
+    border: 1px solid var(--dim);
+    display: inline-block;
+  }
+  .win-dots span:first-child {
+    background: var(--g);
+    border-color: var(--g);
+    box-shadow: 0 0 6px var(--g);
+  }
+
+  .win-path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .win-status {
+    font-size: 0.6rem;
+    color: var(--g);
+    opacity: 0.85;
+    flex-shrink: 0;
+  }
+
+  /* Body */
+  .win-body {
+    padding: 26px 20px 28px;
+    text-align: center;
   }
 
   .badge {
-    font-size: .8rem;
-    letter-spacing: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 0.98rem;
+    font-weight: bold;
+    letter-spacing: 4px;
     border: 1px solid var(--g);
-    padding: 8px 26px;
+    padding: 8px 22px;
     margin-bottom: 10px;
     text-shadow: 0 0 10px var(--g);
-    box-shadow: 0 0 14px rgba(0,255,65,.2);
+    box-shadow: 0 0 14px rgba(0, 255, 65, 0.18), inset 0 0 12px rgba(0, 255, 65, 0.06);
+  }
+
+  .sym {
+    font-size: 1.05rem;
+    text-shadow: 0 0 12px var(--g), 0 0 22px var(--g);
+    animation: pulseGlow 2.4s ease-in-out infinite;
   }
 
   .label {
-    font-size: .6rem;
+    font-size: 0.64rem;
     color: var(--dim);
     letter-spacing: 3px;
-    margin-bottom: 34px;
     text-transform: uppercase;
+    margin-bottom: 22px;
+  }
+
+  .divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(0, 255, 65, 0.3), transparent);
+    margin: 0 auto 22px;
+    width: 85%;
   }
 
   .question {
-    font-size: 1.08rem;
-    line-height: 2;
-    max-width: 340px;
+    font-size: 1rem;
+    line-height: 1.75;
+    color: #c8ffd6;
+  }
+
+  .question b {
+    color: var(--g);
+    text-shadow: 0 0 6px rgba(0, 255, 65, 0.4);
   }
 
   .big {
-    font-size: 2.5rem;
+    font-size: 2rem;
     font-weight: bold;
+    color: var(--g);
     display: block;
-    margin: 14px auto;
-    text-shadow: 0 0 14px var(--g);
+    margin: 18px auto 4px;
+    padding: 12px 14px;
+    background: rgba(0, 255, 65, 0.04);
+    border: 1px solid rgba(0, 255, 65, 0.25);
+    text-shadow: 0 0 14px rgba(0, 255, 65, 0.75);
     letter-spacing: 3px;
+    word-break: break-word;
   }
 
-  code {
-    display: block;
-    background: #0a1a0d;
-    border: 1px solid #1a4a28;
-    padding: 12px 16px;
+  .code-wrap {
+    margin: 16px auto 4px;
     text-align: left;
-    font-size: .88rem;
-    margin: 10px auto;
-    white-space: pre;
-    max-width: 300px;
+    background: #020704;
+    border: 1px solid rgba(0, 255, 65, 0.3);
+    box-shadow: inset 0 0 16px rgba(0, 0, 0, 0.8);
+  }
+
+  .code-head {
+    font-size: 0.62rem;
+    color: var(--dim);
+    padding: 5px 12px;
+    border-bottom: 1px solid rgba(0, 255, 65, 0.15);
+    letter-spacing: 1.5px;
+  }
+
+  .code-wrap pre {
+    padding: 12px 14px;
+    font-family: inherit;
+    font-size: 0.92rem;
+    line-height: 1.65;
+    color: var(--g);
+    overflow-x: auto;
+  }
+
+  /* ROOT specific styling */
+  .terminal-window.is-root {
+    border-color: rgba(255, 204, 0, 0.6);
+    box-shadow:
+      0 0 36px rgba(255, 204, 0, 0.14),
+      inset 0 0 40px rgba(0, 0, 0, 0.65);
+  }
+  .is-root .corner { border-color: var(--amber); }
+  .is-root .win-bar { border-bottom-color: rgba(255, 204, 0, 0.25); color: #9c8222; }
+  .is-root .win-dots span:first-child {
+    background: var(--amber);
+    border-color: var(--amber);
+    box-shadow: 0 0 6px var(--amber);
+  }
+  .is-root .win-status { color: var(--amber); }
+  .is-root .badge {
+    color: var(--amber);
+    border-color: var(--amber);
+    text-shadow: 0 0 10px var(--amber);
+    box-shadow: 0 0 14px rgba(255, 204, 0, 0.2);
+  }
+  .is-root .sym { text-shadow: 0 0 12px var(--amber); }
+  .is-root .label { color: #b59528; }
+  .is-root .divider { background: linear-gradient(90deg, transparent, rgba(255, 204, 0, 0.35), transparent); }
+
+  .root-seq {
+    display: block;
+    margin: 18px auto;
+    padding: 14px 10px;
+    font-size: 1.2rem;
+    font-weight: bold;
+    letter-spacing: 3px;
+    color: var(--amber);
+    background: rgba(255, 204, 0, 0.06);
+    border: 1px dashed rgba(255, 204, 0, 0.55);
+    text-shadow: 0 0 12px rgba(255, 204, 0, 0.6);
+    word-break: break-all;
+  }
+
+  .hint {
+    margin-top: 22px;
+    padding-top: 14px;
+    border-top: 1px dashed rgba(255, 204, 0, 0.28);
+    font-size: 0.72rem;
+    color: #bfa64c;
     line-height: 1.6;
   }
 
-  .pw {
+  .win-foot {
+    padding: 8px 12px;
+    border-top: 1px solid rgba(0, 255, 65, 0.14);
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.58rem;
+    color: var(--muted);
+    letter-spacing: 1.5px;
+  }
+  .is-root .win-foot { border-top-color: rgba(255, 204, 0, 0.18); color: #7a6418; }
+
+  .err {
+    color: var(--red);
+    letter-spacing: 2px;
+    text-shadow: 0 0 10px rgba(255, 42, 42, 0.5);
+  }
+
+  .cursor {
     display: inline-block;
-    font-size: .9rem;
-    color: var(--g);
-    border: 1px dashed #2a6a3a;
-    padding: 10px 16px;
-    line-height: 2;
-    margin: 10px 0;
+    width: 7px;
+    height: 11px;
+    background: currentColor;
+    vertical-align: middle;
+    margin-left: 4px;
+    animation: blink 1s step-end infinite;
   }
 
-  /* hint — shown only for ROOT */
-  .hint {
-    margin-top: 30px;
-    font-size: .68rem;
-    color: var(--dim);
-    border-top: 1px dashed #1a4a28;
-    padding-top: 16px;
-    max-width: 300px;
-    line-height: 1.7;
+  @keyframes blink { 50% { opacity: 0; } }
+  @keyframes pulseGlow {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
   }
-
-  .welcome { max-width: 300px; }
-  .welcome-sub { font-size: .7rem; color: var(--dim); letter-spacing: 2px; line-height: 2.2; }
-
-  .err { color: #ff2a2a; letter-spacing: 2px; }
-
-  @keyframes pulse {
-    0%,100% { opacity: 1; }
-    50%      { opacity: .65; }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 </style>
 </head>
 <body>
+
 <div id="app"></div>
 
 <script>
 const QUEST = {
   '1': {
-    id: 'NODE_01', label: 'Двійкова \u2192 Десяткова',
-    q: `Переведи з <b>двійкової</b> в <b>десяткову</b>:<br><br>
-        <span class="big">10110&#x2082; = ?</span>`,
-    hint: ''
+    id: 'NODE_X4', label: 'Виконай код',
+    q: `Що виведе Python-код?
+        <div class="code-wrap">
+          <div class="code-head">$ python3 task.py</div>
+          <pre>x = 15
+y = 4
+print(x // y + x % y)</pre>
+        </div>`
   },
   '2': {
-    id: 'NODE_02', label: 'Виконай код',
-    q: `Що виведе Python-код?<br><br>
-        <code>x = 15
-y = 4
-print(x // y + x % y)</code>`,
-    hint: ''
+    id: 'NODE_K9', label: 'Дешифрування',
+    q: `Розшифруй рядок <b>Base64</b>:
+        <span class="big" style="font-size:1.7rem">QURNSU4=</span>`
   },
   '3': {
-    id: 'NODE_03', label: 'Розшифруй Base64',
-    q: `Розшифруй рядок Base64:<br><br>
-        <span class="big" style="font-size:1.8rem;letter-spacing:4px">QURNSU4=</span>`,
-    hint: ''
+    id: 'NODE_B2', label: 'Системи числення',
+    q: `Переведи з <b>двійкової</b> в <b>десяткову</b>:
+        <span class="big">10110&#x2082; = ?</span>`
   },
   '4': {
-    id: 'NODE_04', label: 'Мережевий протокол',
-    q: `&laquo;&nbsp;Я &mdash; протокол,<br>що перетворює<br>
-        <b>google.com</b><br>на IP-адресу.<br><br>
-        Як мене звуть?&nbsp;&raquo;`,
-    hint: ''
+    id: 'NODE_F7', label: 'Веб-протокол',
+    q: `Який код помилки <b>HTTP</b> повертає сервер, коли сторінку не знайдено?
+        <span class="big">HTTP ???</span>`
   },
   '5': {
-    id: 'NODE_05', label: 'Колір у HEX',
-    q: `Який колір закодований у HEX?<br><br>
-        <span class="big">#FF0000</span>`,
-    hint: ''
+    id: 'NODE_M3', label: 'Історія IT',
+    q: `Як одним словом називають помилку в коді, яку знайшли у вигляді молі всередині комп&rsquo;ютера?`
   },
   '6': {
-    id: 'NODE_06', label: 'Порт HTTP',
-    q: `Яку цифру підставити?<br><br>
-        <span class="big" style="font-size:1.6rem">HTTP uses<br>port:&nbsp;<b>???</b></span>`,
-    hint: ''
+    id: 'NODE_Q8', label: 'Вузол у розробці',
+    q: `<i>[Очікування питання #6]</i>`
   },
   '7': {
-    id: 'NODE_07', label: 'Шифр ROT13',
-    q: `Розшифруй ROT13:<br><br>
-        <span class="big">URYYB</span>`,
-    hint: ''
+    id: 'NODE_D1', label: 'Вузол у розробці',
+    q: `<i>[Очікування питання #7]</i>`
   },
   '8': {
-    id: 'NODE_08', label: 'HEX \u2192 Десяткова',
-    q: `Переведи шістнадцяткове число<br>в десяткову систему:<br><br>
-        <span class="big">FF&#x2081;&#x2086;&nbsp;=&nbsp;?</span>`,
-    hint: ''
+    id: 'NODE_V5', label: 'Вузол у розробці',
+    q: `<i>[Очікування питання #8]</i>`
   },
   '9': {
-    id: 'NODE_09', label: 'Адреса хосту',
-    q: `Як одним словом<br>називається ця IP-адреса?<br><br>
-        <span class="big">127.0.0.1</span>`,
-    hint: ''
+    id: 'NODE_R6', label: 'Вузол у розробці',
+    q: `<i>[Очікування питання #9]</i>`
   },
   'root': {
-    id: 'ROOT', label: 'Збери пароль!',
-    q: `Знайшов усі вузли?<br>Збери МАЙСТЕР-ПАРОЛЬ:<br><br>
-        <span class="pw">[NODE01] &ndash; [NODE02] &ndash; [NODE03]<br>
-        &ndash; [NODE04] &ndash; [NODE05] &ndash; [NODE06]<br>
-        &ndash; [NODE07] &ndash; [NODE08] &ndash; [NODE09]</span><br><br>
-        Введи через <b>дефіс ( - )</b> у термінал на дошці.`,
-    hint: '\u26a1 Перша команда, що правильно введе пароль \u2014 ПЕРЕМОЖЕЦЬ!'
+    id: 'ROOT', label: 'Порядок збірки',
+    q: `Знайшов усі вузли?<br>Збери <b>МАЙСТЕР-ПАРОЛЬ</b> у такому порядку:
+        <span class="root-seq">F7X4M3B2K9Q8D1V5R6</span>
+        Вводь відповіді через <b>дефіс ( - )</b> у термінал на дошці.`,
+    hint: '◈ Перша команда, яка введе правильний пароль — ПЕРЕМОЖЕЦЬ'
   }
 };
 
-// ─── Render ───────────────────────────────────────────────────────────────────
+function scrambleEl(el) {
+  const final = el.textContent;
+  const chars = '01ABCDEFX#$@%&';
+  let frame = 0;
+  const total = 14;
+  const timer = setInterval(() => {
+    frame++;
+    el.textContent = final.split('').map((ch, i) => {
+      if (ch === ' ' || ch === '_') return ch;
+      if (i / final.length < frame / total) return ch;
+      return chars[Math.floor(Math.random() * chars.length)];
+    }).join('');
+    if (frame >= total) {
+      el.textContent = final;
+      clearInterval(timer);
+    }
+  }, 28);
+}
+
 const app    = document.getElementById('app');
 const params = new URLSearchParams(window.location.search);
 const n      = params.get('n');
 
 if (!n) {
   app.innerHTML = `
-    <div class="welcome">
-      <div class="badge">&#x1F512; IT-КВЕСТ</div>
-      <div class="label" style="margin-bottom:24px">Злам локального сервера</div>
-      <div class="welcome-sub">
-        Відскануйте QR-код<br>на картці з питанням<br><br>
-        &#x2015;&#x2015;&#x2015;&#x2015;&#x2015;&#x2015;&#x2015;<br><br>
-        Удачі, хакере &#x1F47E;
+    <div class="terminal-window">
+      <span class="corner c-tl"></span><span class="corner c-tr"></span>
+      <span class="corner c-bl"></span><span class="corner c-br"></span>
+      <div class="win-bar">
+        <div class="win-dots"><span></span><span></span><span></span></div>
+        <div class="win-path">ssh://mainframe</div>
+        <div class="win-status">ONLINE</div>
+      </div>
+      <div class="win-body">
+        <div class="badge"><span class="sym">◈</span> IT-КВЕСТ</div>
+        <div class="label">Системний вузол</div>
+        <div class="divider"></div>
+        <div class="question" style="font-size:.9rem;color:var(--dim)">
+          Відскануйте QR-код<br>на картці із завданням.<br><br>
+          Очікування підключення<span class="cursor"></span>
+        </div>
+      </div>
+      <div class="win-foot">
+        <span>SYS://MAINFRAME</span>
+        <span>READY<span class="cursor"></span></span>
       </div>
     </div>`;
 } else {
   const node = QUEST[n];
   if (!node) {
-    app.innerHTML = `<div class="err">NODE NOT FOUND<br>
-      <span style="font-size:.7rem;color:#333;margin-top:8px;display:block">${n}</span></div>`;
+    app.innerHTML = `
+      <div class="terminal-window">
+        <span class="corner c-tl"></span><span class="corner c-tr"></span>
+        <span class="corner c-bl"></span><span class="corner c-br"></span>
+        <div class="win-body">
+          <div class="err">NODE NOT FOUND</div>
+        </div>
+      </div>`;
   } else {
     const isRoot = (n === 'root');
-    const icon   = isRoot ? '&#x1F511;' : '&#x2B1B;';
+    const sym    = isRoot ? '⌘' : '◈';
+
     app.innerHTML = `
-      <div class="badge">${icon} ${node.id}</div>
-      <div class="label">${node.label}</div>
-      <div class="question">${node.q}</div>
-      ${node.hint ? `<div class="hint">${node.hint}</div>` : ''}`;
+      <div class="terminal-window ${isRoot ? 'is-root' : ''}">
+        <span class="corner c-tl"></span><span class="corner c-tr"></span>
+        <span class="corner c-bl"></span><span class="corner c-br"></span>
+        <div class="win-bar">
+          <div class="win-dots"><span></span><span></span><span></span></div>
+          <div class="win-path">ssh://mainframe/${node.id.toLowerCase()}</div>
+          <div class="win-status">${isRoot ? 'UNLOCKED' : 'DECRYPTED'}</div>
+        </div>
+        <div class="win-body">
+          <div class="badge"><span class="sym">${sym}</span> <span class="scramble">${node.id}</span></div>
+          <div class="label">${node.label}</div>
+          <div class="divider"></div>
+          <div class="question">${node.q}</div>
+          ${node.hint ? `<div class="hint">${node.hint}</div>` : ''}
+        </div>
+        <div class="win-foot">
+          <span>SYS://MAINFRAME</span>
+          <span>READY<span class="cursor"></span></span>
+        </div>
+      </div>`;
+
+    const sc = app.querySelector('.scramble');
+    if (sc) scrambleEl(sc);
   }
 }
 </script>
