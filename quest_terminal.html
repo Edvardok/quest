@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MAINFRAME SECURITY</title>
+<style>
+  :root {
+    --green:   #00ff41;
+    --green2:  #39ff14;
+    --dim:     #0d2d16;
+    --red:     #ff2a2a;
+    --amber:   #ffcc00;
+    --bg:      #050a07;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #000;
+    overflow: hidden;
+    height: 100vh;
+    font-family: 'Courier New', Courier, monospace;
+    color: var(--green);
+  }
+
+  /* ── Matrix canvas ─────────────────── */
+  #matrix {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+  }
+
+  /* ── Scanline overlay ───────────────── */
+  .scanlines {
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.07) 2px,
+      rgba(0,0,0,0.07) 4px
+    );
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* ── Vignette ────────────────────────── */
+  .vignette {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at center,
+      transparent 55%, rgba(0,0,0,0.65) 100%);
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* ── Centering wrapper ───────────────── */
+  .wrapper {
+    position: relative;
+    z-index: 2;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ── Terminal box ────────────────────── */
+  .terminal {
+    width: 92%;
+    max-width: 680px;
+    background: rgba(3, 8, 5, 0.91);
+    border: 1px solid var(--green);
+    box-shadow:
+      0 0 0 1px rgba(0,255,65,0.08),
+      0 0 30px rgba(0,255,65,0.12),
+      inset 0 0 60px rgba(0,0,0,0.6);
+    padding: 34px 40px 30px;
+    text-align: center;
+    position: relative;
+    transition: border-color .15s, box-shadow .15s;
+  }
+
+  /* Corner decorations */
+  .terminal::before,
+  .terminal::after {
+    content: '';
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-color: var(--green);
+    border-style: solid;
+    opacity: 0.5;
+  }
+  .terminal::before { top: 6px; left: 6px;  border-width: 2px 0 0 2px; }
+  .terminal::after  { bottom: 6px; right: 6px; border-width: 0 2px 2px 0; }
+
+  .terminal.error {
+    border-color: var(--red);
+    box-shadow: 0 0 60px rgba(255,42,42,0.4), inset 0 0 60px rgba(0,0,0,0.6);
+    animation: shake .4s ease;
+  }
+  .terminal.success {
+    border-color: var(--green2);
+    box-shadow: 0 0 100px rgba(0,255,65,0.7), inset 0 0 60px rgba(0,0,0,0.5);
+  }
+  .terminal.gameover-state {
+    border-color: var(--red);
+    box-shadow: 0 0 80px rgba(255,0,0,0.5);
+  }
+
+  /* ── Timer ───────────────────────────── */
+  .timer-wrap {
+    margin-bottom: 10px;
+  }
+  .timer {
+    font-size: 3.8rem;
+    font-weight: bold;
+    letter-spacing: 8px;
+    text-shadow: 0 0 12px currentColor;
+    transition: color .4s;
+    line-height: 1;
+  }
+  .timer-label {
+    font-size: .65rem;
+    letter-spacing: 4px;
+    color: var(--dim);
+    margin-top: 2px;
+    text-transform: uppercase;
+  }
+  .timer.warn    { color: var(--amber); }
+  .timer.danger  { color: var(--red); }
+  .timer.danger.blink { animation: blink .5s step-end infinite; }
+  .timer.standby { opacity: 0.72; }
+  .timer.paused  { color: var(--amber); animation: blink 1.2s step-end infinite; }
+  .timer-label.standby-trigger { cursor: default; user-select: none; }
+
+  /* ── Title / Glitch ─────────────────── */
+  .title-wrap {
+    margin: 20px 0 4px;
+  }
+  .glitch {
+    font-size: 1.55rem;
+    letter-spacing: 5px;
+    text-transform: uppercase;
+    position: relative;
+    display: inline-block;
+  }
+  .glitch::before,
+  .glitch::after {
+    content: attr(data-text);
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+  .glitch::before { color: #ff0040; }
+  .glitch::after  { color: #00cfff; }
+
+  /* glitch fires briefly every 4–5 s */
+  .glitch { animation: g-main 5s infinite; }
+  .glitch::before { animation: g-top  5s infinite; }
+  .glitch::after  { animation: g-bot  5s infinite; }
+
+  /* ── Syslog ─────────────────────────── */
+  .syslog {
+    font-size: .68rem;
+    color: #1f4a28;
+    text-align: left;
+    margin: 18px 0 20px;
+    height: 46px;
+    overflow: hidden;
+    border-left: 2px solid #0d2d16;
+    padding-left: 10px;
+    line-height: 1.65;
+  }
+
+  /* ── Password input ──────────────────── */
+  input[type="password"] {
+    width: 100%;
+    background: #020704;
+    border: 1px solid var(--green);
+    color: var(--green);
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 1.5rem;
+    padding: 14px 18px;
+    text-align: center;
+    letter-spacing: 5px;
+    outline: none;
+    margin-bottom: 12px;
+    transition: box-shadow .2s;
+  }
+  input[type="password"]:focus {
+    box-shadow: 0 0 18px rgba(0,255,65,.25);
+  }
+  input[type="password"]:disabled {
+    border-color: #0d2d16;
+    color: #0d2d16;
+  }
+  input[type="password"]::placeholder {
+    color: rgba(0,255,65,.2);
+    letter-spacing: 2px;
+    font-size: .9rem;
+  }
+
+  /* ── Button ─────────────────────────── */
+  #submitBtn {
+    width: 100%;
+    background: transparent;
+    border: 1px solid var(--green);
+    color: var(--green);
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 1.1rem;
+    font-weight: bold;
+    letter-spacing: 4px;
+    padding: 14px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: background .15s, color .15s, box-shadow .15s;
+  }
+  #submitBtn:hover:not(:disabled) {
+    background: var(--green);
+    color: #000;
+    box-shadow: 0 0 24px rgba(0,255,65,.5);
+  }
+  #submitBtn:disabled {
+    border-color: #0d2d16;
+    color: #0d2d16;
+    cursor: not-allowed;
+  }
+
+  /* ── Hidden Teacher Trigger ─────────── */
+  .secret-trigger {
+    position: fixed;
+    right: 8px;
+    bottom: 8px;
+    z-index: 20;
+    width: 32px;
+    height: 32px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    text-shadow: none;
+    color: var(--green);
+    font-family: inherit;
+    font-size: 1.15rem;
+    opacity: 0.4;
+    cursor: default;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.2s, color 0.2s;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .secret-trigger:hover {
+    opacity: 0.75;
+  }
+  .secret-trigger.running {
+    opacity: 0.22;
+    font-size: 1.05rem;
+  }
+  .secret-trigger.paused {
+    opacity: 0.85;
+    font-size: 1.25rem;
+    color: var(--amber);
+  }
+
+  /* ── Status line ──────────────────────── */
+  .status {
+    margin-top: 18px;
+    font-size: 1rem;
+    font-weight: bold;
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    letter-spacing: 1px;
+  }
+  .status.err      { color: var(--red); }
+  .status.penalty  { color: #ff8c00; }
+  .status.scanning { color: var(--amber); }
+
+  /* Blinking cursor at end of idle status */
+  .cursor::after {
+    content: '█';
+    animation: blink .8s step-end infinite;
+    margin-left: 3px;
+  }
+
+  /* ── Segment Diagnostics ──────────────── */
+  .diagnostics {
+    display: none;
+    margin-top: 16px;
+    padding: 12px 14px 10px;
+    background: rgba(2, 7, 4, 0.85);
+    border: 1px solid #0d2d16;
+    text-align: left;
+  }
+  .diagnostics.visible {
+    display: block;
+  }
+  .diag-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 10px;
+    font-size: 0.78rem;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+  .diag-title {
+    color: #5b8f68;
+  }
+  .diag-percent {
+    font-weight: bold;
+    font-size: 0.92rem;
+    letter-spacing: 1.5px;
+  }
+  .diag-percent.low {
+    color: var(--red);
+    text-shadow: 0 0 8px rgba(255,42,42,0.45);
+  }
+  .diag-percent.mid {
+    color: var(--amber);
+    text-shadow: 0 0 8px rgba(255,204,0,0.45);
+  }
+  .diag-percent.high {
+    color: var(--green2);
+    text-shadow: 0 0 10px rgba(0,255,65,0.55);
+  }
+  .diag-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--seg-count, 14), 1fr);
+    gap: 5px;
+  }
+  .seg-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .seg-bar {
+    width: 100%;
+    height: 14px;
+    border-radius: 2px;
+    background: #09140c;
+    border: 1px solid #16381f;
+    transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+  }
+  .seg-bar.scanning {
+    background: rgba(255, 204, 0, 0.25);
+    border-color: var(--amber);
+    box-shadow: 0 0 12px rgba(255, 204, 0, 0.65);
+    animation: segScan 0.45s ease-in-out infinite alternate;
+  }
+  .seg-bar.ok {
+    background: var(--green);
+    border-color: var(--green2);
+    box-shadow: 0 0 12px rgba(0,255,65,0.65);
+    animation: segReveal 0.28s ease;
+  }
+  .seg-bar.bad {
+    background: var(--red);
+    border-color: #ff6b6b;
+    box-shadow: 0 0 12px rgba(255,42,42,0.6);
+    animation: segReveal 0.28s ease;
+  }
+  .seg-num {
+    font-size: 0.62rem;
+    line-height: 1;
+    color: #3d6b48;
+    user-select: none;
+  }
+  .seg-item.scanning .seg-num {
+    color: var(--amber);
+    font-weight: bold;
+  }
+  .seg-item.ok .seg-num {
+    color: var(--green);
+  }
+  .seg-item.bad .seg-num {
+    color: rgba(255, 70, 70, 0.85);
+  }
+
+  /* ── Victory ──────────────────────────── */
+  .victory-screen { display: none; }
+  .v-title {
+    font-size: 3.2rem;
+    text-shadow: 0 0 25px var(--green), 0 0 55px var(--green);
+    animation: pulse 1.3s ease-in-out infinite;
+    margin-bottom: 20px;
+    letter-spacing: 4px;
+  }
+  .v-sub  { font-size: .9rem; color: #8b949e; letter-spacing: 2px; margin-bottom: 20px; }
+  .v-time {
+    font-size: 1.3rem;
+    color: #fff;
+    padding: 14px 22px;
+    border: 1px dashed var(--green);
+    display: inline-block;
+    text-shadow: 0 0 8px rgba(255,255,255,.4);
+  }
+
+  /* ── Game Over ────────────────────────── */
+  .gameover-screen { display: none; }
+  .go-title {
+    font-size: 2.8rem;
+    color: var(--red);
+    text-shadow: 0 0 30px #ff0000;
+    letter-spacing: 6px;
+    margin-bottom: 18px;
+    animation: pulse-red 1s ease-in-out infinite;
+  }
+  .go-sub { font-size: .9rem; color: #555; letter-spacing: 2px; }
+
+  /* ── Keyframes ────────────────────────── */
+  @keyframes shake {
+    0%,100%{ transform:translateX(0); }
+    20%,60%{ transform:translateX(-13px); }
+    40%,80%{ transform:translateX( 13px); }
+  }
+  @keyframes blink {
+    0%,100%{ opacity:1; } 50%{ opacity:0; }
+  }
+  @keyframes pulse {
+    0%,100%{ opacity:1; } 50%{ opacity:.6; }
+  }
+  @keyframes pulse-red {
+    0%,100%{ opacity:1; text-shadow:0 0 30px #ff0000; }
+    50%{ opacity:.7; text-shadow:0 0 60px #ff0000; }
+  }
+  @keyframes segScan {
+    from { opacity: 0.55; transform: scaleY(0.85); }
+    to   { opacity: 1;    transform: scaleY(1.1); }
+  }
+  @keyframes segReveal {
+    0%   { transform: scaleY(1.35); filter: brightness(1.6); }
+    100% { transform: scaleY(1);    filter: brightness(1); }
+  }
+
+  /* glitch keyframes — no clip-path on main, just shake + colour ghosts */
+  @keyframes g-main {
+    0%,81%,100% { transform:none; }
+    82%          { transform:translateX(-4px) skewX(-3deg); }
+    83%          { transform:translateX( 5px) skewX( 2deg); }
+    84%          { transform:translateX(-3px) skewX(-1deg); }
+    85%          { transform:translateX( 2px); }
+    86%,100%     { transform:none; }
+  }
+  /* red ghost — shifts left */
+  @keyframes g-top {
+    0%,81%,100%  { opacity:0; transform:none; }
+    82%           { opacity:.85; transform:translateX(-7px); }
+    83%           { opacity:.6;  transform:translateX(-5px); }
+    84%           { opacity:.3;  transform:translateX(-2px); }
+    85%,100%      { opacity:0; }
+  }
+  /* cyan ghost — shifts right */
+  @keyframes g-bot {
+    0%,82%,100%  { opacity:0; transform:none; }
+    83%           { opacity:.85; transform:translateX( 7px); }
+    84%           { opacity:.6;  transform:translateX( 5px); }
+    85%           { opacity:.3;  transform:translateX( 2px); }
+    86%,100%      { opacity:0; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="matrix"></canvas>
+<div class="scanlines"></div>
+<div class="vignette"></div>
+
+<div class="wrapper">
+<div class="terminal" id="terminal">
+
+  <!-- ── LOGIN SCREEN ───────────────── -->
+  <div id="loginScreen">
+
+    <div class="timer-wrap">
+      <div class="timer standby" id="timerEl">30:00</div>
+      <div class="timer-label standby-trigger" id="timerLabel">SYSTEM STANDBY</div>
+    </div>
+
+    <div class="title-wrap">
+      <div class="glitch" data-text="MAINFRAME SECURITY">MAINFRAME SECURITY</div>
+    </div>
+
+    <div class="syslog" id="syslog"></div>
+
+    <input type="password" id="passInput"
+           placeholder="СИСТЕМА В РЕЖИМІ ОЧІКУВАННЯ..."
+           autocomplete="off" spellcheck="false" disabled>
+    <button id="submitBtn" onclick="checkAccess()" disabled>&#x25BA; ЗЛАМАТИ СИСТЕМУ</button>
+
+    <div class="status cursor" id="statusEl">РЕЖИМ ОЧІКУВАННЯ // ГОТОВНІСТЬ ДО СТАРТУ...</div>
+
+    <div class="diagnostics" id="diagPanel" role="status" aria-live="polite">
+      <div class="diag-header">
+        <span class="diag-title" id="diagTitle">&#x25C8; АНАЛІЗ СЕГМЕНТІВ ПАРОЛЯ</span>
+        <span class="diag-percent low" id="diagPercent">ПІДІБРАНО ПРАВИЛЬНО: 0% (0/14)</span>
+      </div>
+      <div class="diag-grid" id="diagGrid"></div>
+    </div>
+
+  </div>
+
+  <!-- ── VICTORY SCREEN ─────────────── -->
+  <div class="victory-screen" id="victoryScreen">
+    <div class="v-title">ACCESS GRANTED!</div>
+    <div class="v-sub">СИСТЕМУ ЗЛАМАНО</div>
+    <div class="v-time" id="vTime"></div>
+  </div>
+
+  <!-- ── GAME OVER SCREEN ────────────── -->
+  <div class="gameover-screen" id="gameoverScreen">
+    <div class="go-title">TIME&#39;S UP</div>
+    <div class="go-sub">SYSTEM SECURED // LOCKDOWN INITIATED<br>
+    <span style="color:#333;font-size:.8rem;margin-top:12px;display:block">
+      СПРОБА ЗЛАМУ ЗАФІКСОВАНА. СИСТЕМУ ЗАХИЩЕНО.
+    </span></div>
+  </div>
+
+</div><!-- /.terminal -->
+</div><!-- /.wrapper -->
+
+<button type="button" id="secretTrigger" class="secret-trigger" aria-label="Control">&#x25C8;</button>
+
+<script>
+// ═══════════════════════════════════════════════
+//  НАЛАШТУВАННЯ
+// ═══════════════════════════════════════════════
+// Формат: числа повністю, від слів — лише ПЕРША літера (через дефіс '-')
+// Порядок ROOT: F7-X4-M3-B2-K9-Q8-D1-V5-R6-T2-H7-C5-P9-Z3
+// Еталон (EN):  404-6-B-22-A-443-S-C-31-64-V-A-8-C
+// Еталон (UK):  404-6-Б-22-A-443-S-К-31-64-З-К-8-К  (у C5 також: І / A)
+const PASSWORD_SEGMENTS = [
+  ['404'],                      // 1.  NODE_F7: HTTP 404
+  ['6'],                        // 2.  NODE_X4: Python -> 6
+  ['B', 'Б'],                   // 3.  NODE_M3: BUG / Баг
+  ['22'],                       // 4.  NODE_B2: 10110₂ -> 22
+  ['A', 'А'],                   // 5.  NODE_K9: ADMIN
+  ['443'],                      // 6.  NODE_Q8: HTTPS -> 443
+  ['S'],                        // 7.  NODE_D1: SELECT
+  ['К', 'C', 'С'],              // 8.  NODE_V5: Кеш / Cache
+  ['31'],                       // 9.  NODE_R6: 1F₁₆ -> 31
+  ['64'],                       // 10. NODE_T2: 8 байтів -> 64 біти
+  ['З', 'V'],                   // 11. NODE_H7: Змінна / Variable (Var)
+  ['К', 'І', 'I', 'A', 'А'],    // 12. NODE_C5: Кон'юнкція / І / AND
+  ['8'],                        // 13. NODE_P9: RGB канал -> 8 біт
+  ['К', 'C', 'С'],              // 14. NODE_Z3: Компілятор / Compiler
+];
+const TIMER_TOTAL_SEC  = 30 * 60;   // 30 хвилин
+const PENALTY_SEC      = 10;        // скільки секунд знімається з таймера
+const LOCKOUT_SEC      = 10;        // скільки секунд блокується ввід
+const SCAN_STEP_MS     = 1000;      // затримка перевірки одного сегмента (1 сек)
+// ═══════════════════════════════════════════════
+
+// ── Matrix Rain ──────────────────────────────
+const canvas = document.getElementById('matrix');
+const mctx   = canvas.getContext('2d');
+const CHARS  = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%&*<>[]{}|;:,.?アイウエカキクコサシスセ';
+let drops = [];
+let matrixFast = false;
+
+function resizeCanvas() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const cols = Math.floor(canvas.width / 17);
+  drops = Array.from({length: cols}, () => Math.random() * -60 | 0);
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+function drawMatrix() {
+  mctx.fillStyle = matrixFast
+    ? 'rgba(0,0,0,0.12)'
+    : 'rgba(0,0,0,0.05)';
+  mctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  drops.forEach((y, i) => {
+    const bright = Math.random() > .94;
+    mctx.font = bright ? 'bold 14px Courier New' : '13px Courier New';
+    mctx.fillStyle = bright
+      ? (matrixFast ? '#ff4444' : '#ccffdd')
+      : (matrixFast ? 'rgba(180,0,0,.35)' : 'rgba(0,255,65,.35)');
+    mctx.fillText(CHARS[Math.random() * CHARS.length | 0], i * 17, y * 17);
+    if (y * 17 > canvas.height && Math.random() > .975) drops[i] = 0;
+    drops[i] += (matrixFast ? 1.8 : 0.6);
+  });
+}
+setInterval(drawMatrix, matrixFast ? 30 : 50);
+
+// ── Syslog ───────────────────────────────────
+const LOGS = [
+  '> [SYS] INTRUSION DETECTED ON PORT 443...',
+  '> [NET] FIREWALL RESPONSE: ANALYZING PACKET...',
+  '> [AUTH] UNAUTHORIZED ACCESS ATTEMPT #0x4F2A',
+  '> [ENC] AES-256 LAYER: ACTIVE',
+  '> [SYS] RUNNING COUNTERMEASURES...',
+  '> [STAT] BREACH PROBABILITY: 73.4%',
+  '> [KERN] ANOMALY DETECTED IN PROCESS SPACE',
+  '> [NET] SSH HANDSHAKE FAILED ×3 (IP 10.0.0.42)',
+  '> [SEC] ROOTKIT SCAN: IN PROGRESS...',
+  '> [ALERT] UNKNOWN AGENT DETECTED — ISOLATING',
+  '> [SYS] PAYLOAD INJECTION ATTEMPT — BLOCKED',
+  '> [NET] INCOMING REQUEST FROM 192.168.1.47',
+  '> [AUTH] FAILED LOGIN: root@mainframe.local',
+  '> [ENC] RE-KEYING SESSION... DONE',
+  '> [SYS] WATCHDOG RESET: 00:00:14 REMAINING',
+];
+let logIdx = 0;
+const syslog = document.getElementById('syslog');
+
+function addLog() {
+  const msg  = LOGS[logIdx % LOGS.length]; logIdx++;
+  const time = new Date().toLocaleTimeString('uk-UA', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const div  = document.createElement('div');
+  div.textContent = `[${time}] ${msg.slice(4)}`;
+  syslog.appendChild(div);
+  if (syslog.children.length > 3) syslog.removeChild(syslog.firstChild);
+}
+addLog();
+setInterval(addLog, 2600);
+
+// ── Timer & State ────────────────────────────
+let totalSec   = TIMER_TOTAL_SEC;
+let gameState  = 'standby'; // 'standby' | 'running' | 'paused' | 'won' | 'gameover'
+let locked     = false;
+let lockLeft   = 0;
+let mainTick    = null;
+let lockTick    = null;
+let scanning    = false;
+let scanTick    = null;
+let finishTimer = null;
+let scanIdx     = 0;
+let scanTotal   = 0;
+let scanIsExact = false;
+
+const timerEl       = document.getElementById('timerEl');
+const timerLabel    = document.getElementById('timerLabel');
+const passInput     = document.getElementById('passInput');
+const submitBtn     = document.getElementById('submitBtn');
+const statusEl      = document.getElementById('statusEl');
+const terminalEl    = document.getElementById('terminal');
+const secretTrigger = document.getElementById('secretTrigger');
+const diagPanel     = document.getElementById('diagPanel');
+const diagTitle     = document.getElementById('diagTitle');
+const diagPercent   = document.getElementById('diagPercent');
+const diagGrid      = document.getElementById('diagGrid');
+
+function fmt(s) {
+  const m = (s / 60 | 0).toString().padStart(2,'0');
+  const sc = (s % 60).toString().padStart(2,'0');
+  return `${m}:${sc}`;
+}
+
+function updateTimerStyle() {
+  timerEl.classList.remove('warn','danger','blink');
+  if (totalSec <= 60)       timerEl.classList.add('danger','blink');
+  else if (totalSec <= 300) timerEl.classList.add('danger');
+  else if (totalSec <= 600) timerEl.classList.add('warn');
+}
+
+function startMainTick() {
+  if (mainTick) return;
+  mainTick = setInterval(() => {
+    if (gameState !== 'running') return;
+    totalSec--;
+    if (totalSec < 0) totalSec = 0;
+    timerEl.textContent = fmt(totalSec);
+    updateTimerStyle();
+    if (totalSec === 0 && !scanIsExact) triggerGameOver();
+  }, 1000);
+}
+
+// ── Sound ─────────────────────────────────────
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function beep(type, stepIdx = 0) {
+  try {
+    const ac   = getAudioCtx();
+    const osc  = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.connect(gain); gain.connect(ac.destination);
+
+    if (type === 'start') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(440, ac.currentTime);
+      osc.frequency.setValueAtTime(880, ac.currentTime + .10);
+      gain.gain.setValueAtTime(.22, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(.01, ac.currentTime + .22);
+      osc.start(); osc.stop(ac.currentTime + .22);
+
+    } else if (type === 'tick') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, ac.currentTime);
+      gain.gain.setValueAtTime(.10, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(.01, ac.currentTime + .055);
+      osc.start(); osc.stop(ac.currentTime + .055);
+
+    } else if (type === 'seg-ok') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(330 + stepIdx * 35, ac.currentTime);
+      gain.gain.setValueAtTime(.18, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(.01, ac.currentTime + .11);
+      osc.start(); osc.stop(ac.currentTime + .11);
+
+    } else if (type === 'seg-bad') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(150, ac.currentTime);
+      osc.frequency.linearRampToValueAtTime(90, ac.currentTime + .14);
+      gain.gain.setValueAtTime(.20, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(.01, ac.currentTime + .14);
+      osc.start(); osc.stop(ac.currentTime + .14);
+
+    } else if (type === 'error') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(170, ac.currentTime);
+      osc.frequency.linearRampToValueAtTime(70, ac.currentTime + .45);
+      gain.gain.setValueAtTime(.28, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(.01, ac.currentTime + .45);
+      osc.start(); osc.stop(ac.currentTime + .45);
+
+    } else if (type === 'success') {
+      osc.type = 'triangle';
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+        osc.frequency.setValueAtTime(f, ac.currentTime + i * .13));
+      gain.gain.setValueAtTime(.28, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(.01, ac.currentTime + .75);
+      osc.start(); osc.stop(ac.currentTime + .75);
+
+    } else if (type === 'gameover') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(280, ac.currentTime);
+      osc.frequency.linearRampToValueAtTime(40, ac.currentTime + 1.6);
+      gain.gain.setValueAtTime(.3, ac.currentTime);
+      gain.gain.exponentialRampToValueAtTime(.01, ac.currentTime + 1.6);
+      osc.start(); osc.stop(ac.currentTime + 1.6);
+    }
+  } catch(e) {}
+}
+
+// ── Standby / Start / Pause / Reset ───────────
+function startQuest() {
+  if (gameState !== 'standby') return;
+  gameState = 'running';
+  beep('start');
+
+  timerEl.classList.remove('standby', 'paused');
+  timerLabel.textContent = 'SYSTEM BREACH TIMER';
+  passInput.disabled = false;
+  submitBtn.disabled = false;
+  passInput.placeholder = 'МАЙСТЕР-ПАРОЛЬ';
+  statusEl.className = 'status cursor';
+  statusEl.textContent = 'СИСТЕМА АКТИВНА // ОЧІКУВАННЯ ВВЕДЕННЯ...';
+
+  secretTrigger.className = 'secret-trigger running';
+  secretTrigger.textContent = '•';
+
+  startMainTick();
+  passInput.focus();
+}
+
+function togglePause() {
+  if (gameState === 'running') {
+    gameState = 'paused';
+    timerEl.classList.add('paused');
+    timerLabel.textContent = 'SYSTEM PAUSED';
+    passInput.disabled = true;
+    submitBtn.disabled = true;
+    statusEl.className = 'status';
+    statusEl.textContent = 'СИСТЕМУ ПРИЗУПИНЕНО // ПАУЗА';
+    secretTrigger.className = 'secret-trigger paused';
+    secretTrigger.textContent = '▶';
+  } else if (gameState === 'paused') {
+    gameState = 'running';
+    timerEl.classList.remove('paused');
+    timerLabel.textContent = 'SYSTEM BREACH TIMER';
+    secretTrigger.className = 'secret-trigger running';
+    secretTrigger.textContent = '•';
+
+    if (scanning) {
+      statusEl.className = 'status scanning';
+      statusEl.textContent = `СКАНУВАННЯ ПАРОЛЯ // СЕГМЕНТ ${Math.min(scanIdx + 1, scanTotal)} / ${scanTotal}...`;
+    } else if (!locked) {
+      passInput.disabled = false;
+      submitBtn.disabled = false;
+      statusEl.className = 'status cursor';
+      statusEl.textContent = 'СИСТЕМА АКТИВНА // ОЧІКУВАННЯ ВВЕДЕННЯ...';
+      passInput.focus();
+    } else {
+      statusEl.className = 'status err';
+      statusEl.textContent = `ACCESS DENIED // −${PENALTY_SEC}с ШТРАФ // БЛОКУВАННЯ: ${lockLeft} СЕК`;
+    }
+  }
+}
+
+function stopScan() {
+  if (scanTick) { clearInterval(scanTick); scanTick = null; }
+  if (finishTimer) { clearTimeout(finishTimer); finishTimer = null; }
+  scanning    = false;
+  scanIdx     = 0;
+  scanTotal   = 0;
+  scanIsExact = false;
+}
+
+function resetQuest() {
+  stopScan();
+  if (mainTick) { clearInterval(mainTick); mainTick = null; }
+  if (lockTick) { clearInterval(lockTick); lockTick = null; }
+
+  totalSec   = TIMER_TOTAL_SEC;
+  locked     = false;
+  lockLeft   = 0;
+  gameState  = 'standby';
+  matrixFast = false;
+
+  document.getElementById('loginScreen').style.display    = 'block';
+  document.getElementById('victoryScreen').style.display  = 'none';
+  document.getElementById('gameoverScreen').style.display = 'none';
+  terminalEl.classList.remove('error', 'success', 'gameover-state');
+
+  timerEl.textContent = fmt(TIMER_TOTAL_SEC);
+  timerEl.className   = 'timer standby';
+  timerLabel.textContent = 'SYSTEM STANDBY';
+
+  passInput.value       = '';
+  passInput.disabled    = true;
+  submitBtn.disabled    = true;
+  passInput.placeholder = 'СИСТЕМА В РЕЖИМІ ОЧІКУВАННЯ...';
+
+  statusEl.className   = 'status cursor';
+  statusEl.textContent = 'РЕЖИМ ОЧІКУВАННЯ // ГОТОВНІСТЬ ДО СТАРТУ...';
+
+  secretTrigger.className   = 'secret-trigger';
+  secretTrigger.textContent = '◈';
+  clearDiagnostics();
+}
+
+// ── Game Over ─────────────────────────────────
+function triggerGameOver() {
+  stopScan();
+  gameState = 'gameover';
+  if (mainTick) { clearInterval(mainTick); mainTick = null; }
+  if (lockTick) { clearInterval(lockTick); lockTick = null; }
+  beep('gameover');
+  matrixFast = true;
+  terminalEl.classList.add('gameover-state');
+  setTimeout(() => {
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('gameoverScreen').style.display = 'block';
+  }, 600);
+}
+
+// ── Segment Diagnostics ───────────────────────
+function evaluatePassword(entered, segmentRules) {
+  const enteredParts  = entered.split('-');
+  const total         = segmentRules.length;
+  const hasExtraParts = enteredParts.length > total;
+
+  const results = segmentRules.map((allowed, idx) => {
+    if (idx >= enteredParts.length) return false;
+    if (hasExtraParts && idx === total - 1) return false;
+    return allowed.includes(enteredParts[idx]);
+  });
+
+  const matched = results.filter(Boolean).length;
+  const exact   = !hasExtraParts && enteredParts.length === total && matched === total;
+  const percent = exact ? 100 : Math.min(99, Math.round((matched / total) * 100));
+
+  return { results, matched, total, percent, exact, hasExtraParts };
+}
+
+function scheduleAfterPause(delayMs, fn) {
+  finishTimer = setTimeout(() => {
+    finishTimer = null;
+    if (gameState === 'standby' || gameState === 'gameover') return;
+    if (gameState === 'paused') {
+      scheduleAfterPause(200, fn);
+      return;
+    }
+    fn();
+  }, delayMs);
+}
+
+function startDiagnosticScan(evalRes, onComplete) {
+  stopScan();
+  scanning    = true;
+  scanIdx     = 0;
+  scanTotal   = evalRes.total;
+  scanIsExact = evalRes.exact;
+
+  diagGrid.style.setProperty('--seg-count', evalRes.total);
+  diagGrid.innerHTML = '';
+  diagTitle.textContent = '◈ СКАНУВАННЯ СЕГМЕНТІВ...';
+  diagPercent.textContent = `ПІДІБРАНО ПРАВИЛЬНО: 0% (0/${evalRes.total})`;
+  diagPercent.className = 'diag-percent low';
+
+  const items = [];
+  const bars  = [];
+  for (let i = 0; i < evalRes.total; i++) {
+    const item = document.createElement('div');
+    item.className = 'seg-item';
+
+    const bar = document.createElement('div');
+    bar.className = 'seg-bar';
+
+    const num = document.createElement('span');
+    num.className = 'seg-num';
+    num.textContent = String(i + 1);
+
+    item.appendChild(bar);
+    item.appendChild(num);
+    diagGrid.appendChild(item);
+    items.push(item);
+    bars.push(bar);
+  }
+
+  diagPanel.classList.add('visible');
+
+  // Підсвічуємо перший сегмент одразу на старті перевірки
+  items[0].classList.add('scanning');
+  bars[0].classList.add('scanning');
+  statusEl.className = 'status scanning';
+  statusEl.textContent = `СКАНУВАННЯ ПАРОЛЯ // СЕГМЕНТ 1 / ${evalRes.total}...`;
+  beep('tick');
+
+  let matchedSoFar = 0;
+
+  scanTick = setInterval(() => {
+    if (gameState !== 'running') return;
+
+    const isOk = evalRes.results[scanIdx];
+    items[scanIdx].classList.remove('scanning');
+    bars[scanIdx].classList.remove('scanning');
+    items[scanIdx].classList.add(isOk ? 'ok' : 'bad');
+    bars[scanIdx].classList.add(isOk ? 'ok' : 'bad');
+
+    if (isOk) {
+      matchedSoFar++;
+      beep('seg-ok', scanIdx);
+    } else {
+      beep('seg-bad');
+    }
+
+    const isLast = scanIdx === evalRes.total - 1;
+    const shownPercent = isLast
+      ? evalRes.percent
+      : Math.min(99, Math.round((matchedSoFar / evalRes.total) * 100));
+    const shownMatched = isLast ? evalRes.matched : matchedSoFar;
+
+    diagPercent.textContent = `ПІДІБРАНО ПРАВИЛЬНО: ${shownPercent}% (${shownMatched}/${evalRes.total})`;
+    diagPercent.className = 'diag-percent ' + (
+      shownPercent === 100 ? 'high' : shownPercent >= 50 ? 'mid' : 'low'
+    );
+
+    scanIdx++;
+    if (scanIdx < evalRes.total) {
+      items[scanIdx].classList.add('scanning');
+      bars[scanIdx].classList.add('scanning');
+      statusEl.className = 'status scanning';
+      statusEl.textContent = `СКАНУВАННЯ ПАРОЛЯ // СЕГМЕНТ ${scanIdx + 1} / ${evalRes.total}...`;
+    } else {
+      clearInterval(scanTick);
+      scanTick = null;
+      diagTitle.textContent = '◈ АНАЛІЗ СЕГМЕНТІВ ПАРОЛЯ';
+      scheduleAfterPause(700, onComplete);
+    }
+  }, SCAN_STEP_MS);
+}
+
+function clearDiagnostics() {
+  diagPanel.classList.remove('visible');
+  diagTitle.textContent = '◈ АНАЛІЗ СЕГМЕНТІВ ПАРОЛЯ';
+  diagGrid.innerHTML = '';
+}
+
+// ── Check Access ──────────────────────────────
+function checkAccess() {
+  if (gameState !== 'running' || locked || scanning) return;
+
+  const entered = passInput.value.trim().toUpperCase();
+  if (!entered) { passInput.focus(); return; }
+
+  terminalEl.classList.remove('error');
+  void terminalEl.offsetWidth; // force reflow for animation restart
+
+  const evalRes = evaluatePassword(entered, PASSWORD_SEGMENTS);
+  passInput.disabled = true;
+  submitBtn.disabled = true;
+
+  startDiagnosticScan(evalRes, () => {
+    scanning    = false;
+    scanIsExact = false;
+
+    if (evalRes.exact) {
+      // ✅ SUCCESS
+      gameState = 'won';
+      if (mainTick) { clearInterval(mainTick); mainTick = null; }
+      if (lockTick) { clearInterval(lockTick); lockTick = null; }
+      beep('success');
+      terminalEl.classList.add('success');
+      matrixFast = false;
+      statusEl.className = 'status';
+      statusEl.textContent = 'ДОСТУП ДОЗВОЛЕНО // 100% ЗБІГ!';
+
+      const elapsed    = TIMER_TOTAL_SEC - totalSec;
+      const eMin       = (elapsed / 60 | 0);
+      const eSec       = elapsed % 60;
+      const remaining  = fmt(totalSec);
+
+      finishTimer = setTimeout(() => {
+        finishTimer = null;
+        document.getElementById('loginScreen').style.display = 'none';
+        const vs = document.getElementById('victoryScreen');
+        vs.style.display = 'block';
+        document.getElementById('vTime').textContent =
+          `Час зламу: ${eMin} хв ${eSec} сек  //  Залишок: ${remaining}`;
+      }, 900);
+
+    } else {
+      // ❌ ERROR
+      beep('error');
+      terminalEl.classList.add('error');
+
+      // Знімаємо штраф з таймера
+      totalSec = Math.max(0, totalSec - PENALTY_SEC);
+      timerEl.textContent = fmt(totalSec);
+      updateTimerStyle();
+
+      passInput.value = '';
+      locked = true;
+      passInput.disabled = true;
+      submitBtn.disabled = true;
+      statusEl.className = 'status err';
+
+      lockLeft = LOCKOUT_SEC;
+      statusEl.textContent = `ACCESS DENIED // −${PENALTY_SEC}с ШТРАФ // БЛОКУВАННЯ: ${lockLeft} СЕК`;
+
+      if (totalSec === 0) {
+        triggerGameOver();
+        return;
+      }
+
+      lockTick = setInterval(() => {
+        if (gameState === 'won' || gameState === 'gameover' || gameState === 'standby') {
+          clearInterval(lockTick);
+          lockTick = null;
+          return;
+        }
+        if (gameState === 'paused') return;
+
+        lockLeft--;
+        if (lockLeft > 0) {
+          statusEl.textContent =
+            `ACCESS DENIED // −${PENALTY_SEC}с ШТРАФ // БЛОКУВАННЯ: ${lockLeft} СЕК`;
+        } else {
+          clearInterval(lockTick);
+          lockTick = null;
+          if (gameState !== 'running') return;
+          locked = false;
+          passInput.disabled = false;
+          submitBtn.disabled = false;
+          terminalEl.classList.remove('error');
+          statusEl.className = 'status cursor';
+          statusEl.textContent = 'СИСТЕМА АКТИВНА // ОЧІКУВАННЯ ВВЕДЕННЯ...';
+          passInput.focus();
+        }
+        if (totalSec === 0 && gameState === 'running') {
+          clearInterval(lockTick);
+          lockTick = null;
+          triggerGameOver();
+        }
+      }, 1000);
+    }
+  });
+}
+
+// ── Hidden Teacher Controls ───────────────────
+secretTrigger.addEventListener('click', () => {
+  if (gameState === 'standby') startQuest();
+  else if (gameState === 'paused') togglePause();
+});
+
+secretTrigger.addEventListener('dblclick', () => {
+  if (gameState === 'running') togglePause();
+});
+
+timerLabel.addEventListener('click', () => {
+  if (gameState === 'standby') startQuest();
+  else if (gameState === 'paused') togglePause();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'F9' || (e.altKey && !e.shiftKey && e.code === 'KeyS')) {
+    e.preventDefault();
+    if (gameState === 'standby') startQuest();
+    else if (gameState === 'running' || gameState === 'paused') togglePause();
+  } else if (e.altKey && e.shiftKey && e.code === 'KeyR') {
+    e.preventDefault();
+    resetQuest();
+  }
+});
+
+// Enter = submit
+passInput.addEventListener('keypress', function(e) {
+  if (e.key === 'Enter' && !this.disabled) checkAccess();
+});
+</script>
+
+</body>
+</html>
